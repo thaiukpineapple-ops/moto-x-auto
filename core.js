@@ -65,6 +65,7 @@ en: {
   history_veh: 'Service history', no_history: 'No earlier visits.', updates: 'Updates from the mechanic', no_updates: 'No updates yet. Notes and photos from the mechanic show here.',
   iam: 'I am', pick_me: 'Pick your name to see your jobs.', my_jobs: 'My jobs', unassigned_jobs: 'Not assigned yet', take_job: 'Take this job', no_my_jobs: 'No jobs assigned to you right now.',
   act_start_insp: 'Start inspection', act_insp_done: 'Inspection done', insp_done_wait: 'Inspection done. Front desk sends the estimate to the customer.',
+  the_mech: 'The mechanic', no_mech: 'No mechanic yet. Pick one below, or a mechanic can take the job in the Staff app.', wait_insp: 'Waiting for {m} to start the inspection in the Staff app.', mech_inspecting: '{m} is inspecting the vehicle.', wait_repair: 'Waiting for {m} to start the repair in the Staff app.', mech_repairing: '{m} is repairing the vehicle.', dvi_mech: 'The mechanic fills in this checklist in the Staff app.',
   wait_customer: 'Waiting for the customer to approve.', act_start_repair: 'Start repair', act_wait_parts: 'Waiting for parts', act_to_qc: 'Repair done: quality check',
   act_parts_done: 'Parts replaced: quality check', act_qc_pass: 'Passed QC: ready for pickup', act_checkin: 'Check in', act_complete: 'Hand over & complete',
   unfitted_warn: '{n} approved parts are not marked as fitted. Move on anyway?', go_on: 'Move on', ready_wait: 'Ready. Waiting for the customer to collect.',
@@ -186,6 +187,7 @@ th: {
   history_veh: 'ประวัติการซ่อม', no_history: 'ยังไม่มีประวัติการซ่อม', updates: 'อัปเดตจากช่าง', no_updates: 'ยังไม่มีอัปเดต ข้อความและรูปจากช่างจะแสดงที่นี่',
   iam: 'ฉันคือ', pick_me: 'เลือกชื่อของคุณเพื่อดูงาน', my_jobs: 'งานของฉัน', unassigned_jobs: 'งานที่ยังไม่มีช่าง', take_job: 'รับงานนี้', no_my_jobs: 'ตอนนี้ยังไม่มีงานที่มอบหมายให้คุณ',
   act_start_insp: 'เริ่มตรวจเช็ค', act_insp_done: 'ตรวจเช็คเสร็จ', insp_done_wait: 'ตรวจเช็คเสร็จแล้ว หน้าร้านจะส่งใบประเมินราคาให้ลูกค้า',
+  the_mech: 'ช่าง', no_mech: 'ยังไม่มีช่าง เลือกช่างด้านล่าง หรือให้ช่างกดรับงานในแอปพนักงาน', wait_insp: 'รอ {m} เริ่มตรวจเช็คในแอปพนักงาน', mech_inspecting: '{m} กำลังตรวจเช็ครถ', wait_repair: 'รอ {m} เริ่มซ่อมในแอปพนักงาน', mech_repairing: '{m} กำลังซ่อมรถ', dvi_mech: 'ช่างจะกรอกรายการตรวจเช็คนี้ในแอปพนักงาน',
   wait_customer: 'รอลูกค้าอนุมัติ', act_start_repair: 'เริ่มซ่อม', act_wait_parts: 'รออะไหล่', act_to_qc: 'ซ่อมเสร็จ ส่งตรวจคุณภาพ',
   act_parts_done: 'เปลี่ยนอะไหล่แล้ว ส่งตรวจคุณภาพ', act_qc_pass: 'ผ่านการตรวจ พร้อมรับรถ', act_checkin: 'รับรถเข้าร้าน', act_complete: 'ส่งมอบรถ ปิดงาน',
   unfitted_warn: 'มีอะไหล่ที่อนุมัติแล้ว {n} รายการยังไม่ได้บันทึกว่าเปลี่ยน ต้องการไปต่อหรือไม่', go_on: 'ไปต่อ', ready_wait: 'พร้อมแล้ว รอลูกค้ามารับรถ',
@@ -1545,18 +1547,19 @@ function viewJob() {
     ${TB[tab](j)}</div>`;
 }
 function primaryAction(j) {
-  const desk = can('checkin'), s = j.status;
+  const desk = can('checkin'), s = j.status, mech = S.role === 'mechanic';
+  const who = j.mechanic || t('the_mech'), waitFor = k => ({ info: j.mechanic ? t(k, { m: j.mechanic }) : t('no_mech') });
   if (s === 'booked') return desk ? { a: 'status', v: 'received', l: t('act_checkin') } : null;
-  if (s === 'received') return { a: 'status', v: 'inspection', l: t('act_start_insp') };
+  if (s === 'received') return mech ? { a: 'status', v: 'inspection', l: t('act_start_insp') } : waitFor('wait_insp');
   if (s === 'inspection') {
-    if (!j.dviDone) return { a: 'dvidone', l: t('act_insp_done') };
+    if (!j.dviDone) return mech ? { a: 'dvidone', l: t('act_insp_done') } : { info: t('mech_inspecting', { m: who }) };
     if (desk && proposed(j).length && j.estimate.status !== 'sent' && j.estimate.status !== 'owner') return { a: 'sendest', l: t('send_est') };
     return { info: t('insp_done_wait') };
   }
   if (s === 'approval') return { info: j.estimate.status === 'owner' ? t('big_job_pending', { a: baht(D.settings.bigJob) }) : t('wait_customer') };
-  if (s === 'approved' || s === 'parts_wait') return { a: 'status', v: 'in_progress', l: t('act_start_repair'), alt: s === 'approved' ? { a: 'status', v: 'parts_wait', l: t('act_wait_parts') } : null };
-  if (s === 'in_progress') return { a: 'toqc', l: t('act_to_qc') };
-  if (s === 'parts_replaced') return { a: 'status', v: 'qc', l: t('act_parts_done') };
+  if (s === 'approved' || s === 'parts_wait') return mech ? { a: 'status', v: 'in_progress', l: t('act_start_repair'), alt: s === 'approved' ? { a: 'status', v: 'parts_wait', l: t('act_wait_parts') } : null } : waitFor('wait_repair');
+  if (s === 'in_progress') return mech ? { a: 'toqc', l: t('act_to_qc') } : { info: t('mech_repairing', { m: who }) };
+  if (s === 'parts_replaced') return mech ? { a: 'status', v: 'qc', l: t('act_parts_done') } : { info: t('mech_repairing', { m: who }) };
   if (s === 'qc') return { a: 'status', v: 'ready', l: t('act_qc_pass') };
   if (s === 'ready') return desk ? { a: 'complete', l: t('act_complete') } : { info: t('ready_wait') };
   return null;
@@ -1627,8 +1630,9 @@ function evText(e) {
   return e.event || '';
 }
 function tabInspect(j) {
-  const edit = can('dvi') && ['received', 'inspection', 'approval', 'approved', 'in_progress', 'parts_wait'].indexOf(j.status) >= 0;
-  if (!j.dvi.length) return `<div class="card"><p class="note">${esc(t('dvi_start'))}</p>${can('dvi') && (j.status === 'received' || j.status === 'booked') ? `<button class="btn primary block" data-act="status" data-v="inspection">${esc(t('act_start_insp'))}</button>` : ''}</div>`;
+  const mech = S.role === 'mechanic' && can('dvi');
+  const edit = mech && ['received', 'inspection', 'approval', 'approved', 'in_progress', 'parts_wait'].indexOf(j.status) >= 0;
+  if (!j.dvi.length) return `<div class="card"><p class="note">${esc(t(mech ? 'dvi_start' : 'dvi_mech'))}</p>${mech && j.status === 'received' ? `<button class="btn primary block" data-act="status" data-v="inspection">${esc(t('act_start_insp'))}</button>` : ''}</div>`;
   return `<div class="card"><h3>${esc(t('inspection_report'))}</h3>${dviReport(j, edit)}
     ${edit ? `<button class="btn dark" data-act="savenotes">${esc(t('save_notes'))}</button>` : ''}
     ${edit && j.status === 'inspection' && !j.dviDone ? `<button class="btn primary block" data-act="dvidone">${esc(t('act_insp_done'))}</button>` : ''}</div>`;
